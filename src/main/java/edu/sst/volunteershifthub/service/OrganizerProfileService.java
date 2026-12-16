@@ -86,6 +86,6 @@ public class OrganizerProfileService {
 
     private OrganizerProfileResponse response(OrganizerProfile profile) {
         return new OrganizerProfileResponse(profile.getId(), profile.getOrganizationName(), profile.getEmail(),
-                profile.getMission(), Set.copyOf(profile.getCauses()));
+                profile.getMission(), new TreeSet<>(profile.getCauses()));
     }
 }

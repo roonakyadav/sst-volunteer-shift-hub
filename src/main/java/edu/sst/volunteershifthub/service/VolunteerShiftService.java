@@ -80,6 +80,6 @@ public class VolunteerShiftService {
 
     private VolunteerShiftResponse response(VolunteerShift shift) {
         return new VolunteerShiftResponse(shift.getId(), shift.getTitle(), shift.getDescription(),
-                Set.copyOf(shift.getTags()), shift.getOwner().getId());
+                new TreeSet<>(shift.getTags()), shift.getOwner().getId());
     }
 }
