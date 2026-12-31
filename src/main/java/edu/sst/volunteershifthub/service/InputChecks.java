@@ -1,49 +1,62 @@
 package edu.sst.volunteershifthub.service;
 
-
+import edu.sst.volunteershifthub.exception.InvalidRequestException;
+import jakarta.validation.Validator;
 import java.util.*;
-import java.util.regex.Pattern;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Component;
 
+@Component
 final class InputChecks {
-    private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
-    private InputChecks() {}
+    private final Validator validator;
 
-    static String text(String value, String field, int max) {
-        if (value == null || value.isBlank() || value.strip().length() > max) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " must be nonblank and at most " + max + " characters");
+    InputChecks(Validator validator) { this.validator = validator; }
+
+    void body(Object request) {
+        if (request == null) {
+            throw invalid("body", "is required");
         }
-        return value.strip();
+        var errors = new LinkedHashMap<String, String>();
+        validator.validate(request).forEach(v -> errors.putIfAbsent(v.getPropertyPath().toString(), v.getMessage()));
+        if (!errors.isEmpty()) {
+            throw new InvalidRequestException(errors);
+        }
     }
 
-    static String email(String value) {
-        String normalized = text(value, "email", 254).toLowerCase(Locale.ROOT);
-        if (!EMAIL.matcher(normalized).matches()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid email");
-        }
-        return normalized;
-    }
-
-    static Set<String> tags(Set<String> values) {
-        if (values == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tag collection is required");
-        }
+    static Set<String> tags(List<String> values) {
         Set<String> normalized = new LinkedHashSet<>();
         for (String value : values) {
-            normalized.add(text(value, "tag", 100).toLowerCase(Locale.ROOT));
+            normalized.add(value.toLowerCase(Locale.ROOT));
         }
         return normalized;
     }
 
-    static Long id(Long value) {
+    static Long id(Long value, String field) {
         if (value == null || value <= 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ID must be positive");
+            throw invalid(field, "must be positive");
         }
         return value;
     }
 
-    static ResponseStatusException missing(String resource) {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, resource + " not found");
+    static String tag(String value) {
+        if (value == null || value.isBlank() || value.strip().length() > 40) {
+            throw invalid("tag", "must contain 1 to 40 characters after trimming");
+        }
+        return value.strip();
+    }
+
+    static PageRequest page(int page, int size) {
+        if (page < 0) {
+            throw invalid("page", "must be zero or greater");
+        }
+        if (size < 1 || size > 100) {
+            throw invalid("size", "must be between 1 and 100");
+        }
+        return PageRequest.of(page, size, Sort.by("id"));
+    }
+
+    private static InvalidRequestException invalid(String field, String message) {
+        return new InvalidRequestException(Map.of(field, message));
     }
 }

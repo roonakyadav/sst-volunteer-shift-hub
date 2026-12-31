@@ -2,7 +2,9 @@ package edu.sst.volunteershifthub.controller;
 
 import edu.sst.volunteershifthub.dto.*;
 import edu.sst.volunteershifthub.service.VolunteerShiftService;
-import java.util.List;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -17,33 +19,35 @@ public class VolunteerShiftController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public VolunteerShiftResponse create(@RequestBody VolunteerShiftCreateRequest request) {
+    public VolunteerShiftResponse create(@Valid @RequestBody VolunteerShiftCreateRequest request) {
         return service.create(request);
     }
 
     @GetMapping
-    public List<VolunteerShiftResponse> findAll() { return service.findAll(); }
+    public VolunteerShiftPageResponse findAll(@Valid @ModelAttribute Paging paging) {
+        return service.findAll(paging.getPage(), paging.getSize());
+    }
 
     @GetMapping("/{id}")
-    public VolunteerShiftResponse findById(@PathVariable Long id) { return service.findById(id); }
+    public VolunteerShiftResponse findById(@PathVariable @Positive Long id) { return service.findById(id); }
 
     @PutMapping("/{id}")
-    public VolunteerShiftResponse replace(@PathVariable Long id, @RequestBody VolunteerShiftReplaceRequest request) {
+    public VolunteerShiftResponse replace(@PathVariable @Positive Long id, @Valid @RequestBody VolunteerShiftReplaceRequest request) {
         return service.replace(id, request);
     }
 
     @PatchMapping("/{id}")
-    public VolunteerShiftResponse patch(@PathVariable Long id, @RequestBody VolunteerShiftPatchRequest request) {
+    public VolunteerShiftResponse patch(@PathVariable @Positive Long id, @Valid @RequestBody VolunteerShiftPatchRequest request) {
         return service.patch(id, request);
     }
 
     @GetMapping("/search")
-    public List<VolunteerShiftResponse> searchByTag(@RequestParam String tag) {
-        return service.searchByTag(tag);
+    public VolunteerShiftPageResponse searchByTag(@RequestParam @NotBlank String tag, @Valid @ModelAttribute Paging paging) {
+        return service.searchByTag(tag, paging.getPage(), paging.getSize());
     }
 
     @GetMapping("/by-owner/{ownerId}")
-    public List<VolunteerShiftResponse> findByOwnerId(@PathVariable Long ownerId) {
-        return service.findByOwnerId(ownerId);
+    public VolunteerShiftPageResponse findByOwnerId(@PathVariable @Positive Long ownerId, @Valid @ModelAttribute Paging paging) {
+        return service.findByOwnerId(ownerId, paging.getPage(), paging.getSize());
     }
 }

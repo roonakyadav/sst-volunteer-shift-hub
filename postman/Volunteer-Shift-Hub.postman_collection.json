@@ -1,6 +1,6 @@
 {
   "info": {
-    "name": "Volunteer Shift Hub - Lab 02",
+    "name": "Volunteer Shift Hub - Lab 03",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "description": "Run in order against a fresh database."
   },
@@ -66,7 +66,8 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Page metadata\", function () { const page = pm.response.json(); pm.expect(page).to.have.all.keys(\"content\", \"page\", \"size\", \"totalElements\", \"totalPages\", \"first\", \"last\"); pm.expect(page.content).to.be.an(\"array\"); pm.expect(page.page).to.equal(0); pm.expect(page.size).to.equal(10); });"
             ]
           }
         }
@@ -170,7 +171,8 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Page metadata\", function () { const page = pm.response.json(); pm.expect(page).to.have.all.keys(\"content\", \"page\", \"size\", \"totalElements\", \"totalPages\", \"first\", \"last\"); pm.expect(page.content).to.be.an(\"array\"); pm.expect(page.page).to.equal(0); pm.expect(page.size).to.equal(10); });"
             ]
           }
         }
@@ -223,7 +225,8 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Page metadata\", function () { const page = pm.response.json(); pm.expect(page).to.have.all.keys(\"content\", \"page\", \"size\", \"totalElements\", \"totalPages\", \"first\", \"last\"); pm.expect(page.content).to.be.an(\"array\"); pm.expect(page.page).to.equal(0); pm.expect(page.size).to.equal(10); });"
             ]
           }
         }
@@ -327,7 +330,8 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Page metadata\", function () { const page = pm.response.json(); pm.expect(page).to.have.all.keys(\"content\", \"page\", \"size\", \"totalElements\", \"totalPages\", \"first\", \"last\"); pm.expect(page.content).to.be.an(\"array\"); pm.expect(page.page).to.equal(0); pm.expect(page.size).to.equal(10); });"
             ]
           }
         }
@@ -346,7 +350,8 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Page metadata\", function () { const page = pm.response.json(); pm.expect(page).to.have.all.keys(\"content\", \"page\", \"size\", \"totalElements\", \"totalPages\", \"first\", \"last\"); pm.expect(page.content).to.be.an(\"array\"); pm.expect(page.page).to.equal(0); pm.expect(page.size).to.equal(10); });"
             ]
           }
         }
@@ -488,7 +493,9 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Page metadata\", function () { const page = pm.response.json(); pm.expect(page).to.have.all.keys(\"content\", \"page\", \"size\", \"totalElements\", \"totalPages\", \"first\", \"last\"); pm.expect(page.content).to.be.an(\"array\"); pm.expect(page.page).to.equal(0); pm.expect(page.size).to.equal(10); });",
+              "pm.test(\"Empty result\", function () { const page = pm.response.json(); pm.expect(page.totalElements).to.equal(0); pm.expect(page.first && page.last).to.equal(true); });"
             ]
           }
         }

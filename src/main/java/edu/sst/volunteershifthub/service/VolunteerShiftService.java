@@ -1,10 +1,12 @@
 package edu.sst.volunteershifthub.service;
 
-
 import edu.sst.volunteershifthub.dto.*;
 import edu.sst.volunteershifthub.entity.*;
+import edu.sst.volunteershifthub.exception.*;
 import edu.sst.volunteershifthub.repository.*;
-import java.util.*;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,27 +15,35 @@ import org.springframework.transaction.annotation.Transactional;
 public class VolunteerShiftService {
     private final VolunteerShiftRepository repository;
     private final OrganizerProfileRepository profiles;
+    private final InputChecks checks;
+    private final DatabasePages pages;
 
-    public VolunteerShiftService(VolunteerShiftRepository repository, OrganizerProfileRepository profiles) {
+    public VolunteerShiftService(VolunteerShiftRepository repository, OrganizerProfileRepository profiles,
+                                 InputChecks checks, DatabasePages pages) {
         this.repository = repository;
+        this.checks = checks;
+        this.pages = pages;
         this.profiles = profiles;
     }
 
     @Transactional
     public VolunteerShiftResponse create(VolunteerShiftCreateRequest request) {
+        checks.body(request);
         VolunteerShift shift = new VolunteerShift();
         apply(shift, request.title(), request.description(), request.tags(), request.ownerId());
         return response(repository.save(shift));
     }
 
-    public List<VolunteerShiftResponse> findAll() {
-        return repository.findAll().stream().map(this::response).toList();
+    public VolunteerShiftPageResponse findAll(int page, int size) {
+        return VolunteerShiftPageResponse.from(pages.read(InputChecks.page(page, size), repository::findAll,
+                VolunteerShift.class, VolunteerShiftRepository.ALL, Map.of()).map(this::response));
     }
 
     public VolunteerShiftResponse findById(Long id) { return response(require(id)); }
 
     @Transactional
     public VolunteerShiftResponse replace(Long id, VolunteerShiftReplaceRequest request) {
+        checks.body(request);
         VolunteerShift shift = require(id);
         apply(shift, request.title(), request.description(), request.tags(), request.ownerId());
         return response(repository.save(shift));
@@ -41,41 +51,50 @@ public class VolunteerShiftService {
 
     @Transactional
     public VolunteerShiftResponse patch(Long id, VolunteerShiftPatchRequest request) {
+        checks.body(request);
         VolunteerShift shift = require(id);
-        apply(shift,
-                request.title() == null ? shift.getTitle() : request.title(),
-                request.description() == null ? shift.getDescription() : request.description(),
-                request.tags() == null ? Set.copyOf(shift.getTags()) : request.tags(),
-                request.ownerId() == null ? shift.getOwner().getId() : request.ownerId());
-        return response(repository.save(shift));
+        if (request.title() != null) {
+            shift.setTitle(request.title());
+        }
+        if (request.description() != null) {
+            shift.setDescription(request.description());
+        }
+        if (request.tags() != null) {
+            shift.setTags(InputChecks.tags(request.tags()));
+        }
+        if (request.ownerId() != null) {
+            shift.setOwner(owner(request.ownerId()));
+        }
+        return response(shift);
     }
 
-    public List<VolunteerShiftResponse> searchByTag(String tag) {
-        return repository.findDistinctByTag(InputChecks.text(tag, "tag", 100)).stream().map(this::response).toList();
+    public VolunteerShiftPageResponse searchByTag(String tag, int page, int size) {
+        String cleanTag = InputChecks.tag(tag);
+        return VolunteerShiftPageResponse.from(pages.read(InputChecks.page(page, size),
+                pageable -> repository.findDistinctByTag(cleanTag, pageable),
+                VolunteerShift.class, VolunteerShiftRepository.TAGGED, Map.of("tag", cleanTag)).map(this::response));
     }
 
-    public List<VolunteerShiftResponse> findByOwnerId(Long ownerId) {
+    public VolunteerShiftPageResponse findByOwnerId(Long ownerId, int page, int size) {
         owner(ownerId);
-        return repository.findByOwner_Id(ownerId).stream().map(this::response).toList();
+        return VolunteerShiftPageResponse.from(pages.read(InputChecks.page(page, size),
+                pageable -> repository.findByOwner_Id(ownerId, pageable),
+                VolunteerShift.class, VolunteerShiftRepository.OWNED, Map.of("ownerId", ownerId)).map(this::response));
     }
 
     private VolunteerShift require(Long id) {
-        return repository.findById(InputChecks.id(id)).orElseThrow(() -> InputChecks.missing("Listing"));
+        return repository.findById(InputChecks.id(id, "id")).orElseThrow(() -> new VolunteerShiftNotFoundException(id));
     }
 
     private OrganizerProfile owner(Long id) {
-        return profiles.findById(InputChecks.id(id)).orElseThrow(() -> InputChecks.missing("Owner"));
+        return profiles.findById(InputChecks.id(id, "ownerId")).orElseThrow(() -> new OrganizerProfileNotFoundException(id));
     }
 
-    private void apply(VolunteerShift shift, String title, String description, Set<String> tags, Long ownerId) {
-        String cleanTitle = InputChecks.text(title, "title", 150);
-        String cleanDescription = InputChecks.text(description, "description", 2000);
-        Set<String> cleanTags = InputChecks.tags(tags);
-        OrganizerProfile organizer = owner(ownerId);
-        shift.setTitle(cleanTitle);
-        shift.setDescription(cleanDescription);
-        shift.setTags(cleanTags);
-        shift.setOwner(organizer);
+    private void apply(VolunteerShift shift, String title, String description, List<String> tags, Long ownerId) {
+        shift.setOwner(owner(ownerId));
+        shift.setTitle(title);
+        shift.setDescription(description);
+        shift.setTags(InputChecks.tags(tags));
     }
 
     private VolunteerShiftResponse response(VolunteerShift shift) {

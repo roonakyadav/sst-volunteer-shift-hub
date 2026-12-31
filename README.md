@@ -1,12 +1,12 @@
 # Volunteer Shift Hub
 
-SST Spring Boot Lab 02: a persisted directory of organizer profiles and volunteer shift listings.
+SST Spring Boot Lab 03 extends the Lab 02 directory of organizer profiles and volunteer shifts with validated writes, paginated searches and structured errors.
 
 ## Setup
 
-Requirements: Java 17+, PostgreSQL, and Python 3 for the optional HTTP verification script. Maven is provided by the wrapper.
+Install Java 17 or later and PostgreSQL. Use the included Maven wrapper to build and run the application.
 
-Create a dedicated database using an administrative PostgreSQL account (for example, `psql -U postgres`):
+Create a dedicated database using an administrative PostgreSQL account, for example with `psql -U postgres`.
 
 ```sql
 CREATE ROLE volunteer_hub LOGIN;
@@ -14,7 +14,7 @@ CREATE ROLE volunteer_hub LOGIN;
 CREATE DATABASE volunteer_shift_hub OWNER volunteer_hub;
 ```
 
-Set your connection details in the shell; use the password you set above:
+Set the connection details in the shell and enter the password you set above.
 
 ```bash
 export DB_URL=jdbc:postgresql://localhost:5432/volunteer_shift_hub
@@ -24,7 +24,7 @@ export DB_PASSWORD
 ./mvnw spring-boot:run
 ```
 
-The application listens on port 8080. Hibernate updates the schema on startup, retaining records across restarts. No database credentials are committed.
+The application listens on port 8080. To upgrade a Lab 02 database, use its existing connection details. Hibernate updates the existing tables, then the startup SQL creates a unique index on `lower(email)`. The database role needs permission to create the index. If a previous direct database writer inserted case-only duplicates, resolve those records before starting the upgrade.
 
 ## Data model and DTO decisions
 
@@ -32,10 +32,9 @@ The application listens on port 8080. Hibernate updates the schema on startup, r
 - `VolunteerShift`: generated Long ID, title, description (including meeting details), tags, ownerId.
 - A listing has a required JPA many-to-one relationship to an existing organizer. Causes and tags are persisted in separate element collection tables.
 - Each module has independent CreateRequest, ReplaceRequest, PatchRequest and Response DTOs. Responses contain only the documented fields, never nested JPA entities.
-- POST and PUT require all editable fields. PUT preserves the generated ID and replaces all editable values.
-- PATCH updates provided non-null fields; omitted fields and explicit JSON null leave the previous values unchanged. An empty array clears causes or tags. An empty string is invalid.
-- Names, descriptions and tags are trimmed. Emails and tags are normalized to lowercase. Duplicate tags are removed and response tags are sorted. Search matches entire tags, ignoring case.
-- Emails are unique at the database level and checked case-insensitively by the service. An unknown owner returns 404, including for owner-filtered listings. An existing owner with no listings returns an empty array.
+- POST and PUT require every editable field. PUT preserves the generated ID. PATCH validates supplied fields, rejects explicit null, and preserves omitted fields. `{}` is a valid no-op, and `[]` clears a tag collection.
+- Organization names and titles must contain 2–100 characters after trimming. Missions and descriptions require 5–1000. Contact email must be valid and at most 254 characters. Listing owners must have a positive integer ID and an existing profile.
+- Causes and tags are arrays of 0–10 entries, counted before deduplication. Each trimmed entry must contain 1–40 characters. Emails and tags are stored in lowercase. Returned tags are distinct and sorted.
 
 ## API endpoints
 
@@ -55,7 +54,15 @@ The application listens on port 8080. Hibernate updates the schema on startup, r
 | GET | /api/listings/search?tag=cleanup | 200 |
 | GET | /api/listings/by-owner/{ownerId} | 200 |
 
-Invalid inputs return 400, missing records or owners return 404, and conflicting emails return 409. No matches return HTTP 200 with an empty JSON array.
+All five collection routes return records in ascending ID order. They accept zero-based `page` (default 0) and `size` (default 10, range 1–100). Searches require a trimmed, nonblank tag of up to 40 characters and match a full tag case-insensitively. For example, a search on page 3 with no matches returns HTTP 200 and this body.
+
+```json
+{"content":[],"page":3,"size":10,"totalElements":0,"totalPages":0,"first":true,"last":true}
+```
+
+A page beyond the last match has empty content and retains the matching totals. An existing owner with no listings gets an empty page. An unknown owner returns 404 on both reads and writes.
+
+Errors include `status`, `message`, `path` and an `errors` object keyed by field or parameter. Invalid input returns 400, missing records return 404 and duplicate profile emails return 409. Unsupported methods and media types return 405 and 415. Unexpected failures are logged and return 500 with the message `Internal server error` and empty field errors.
 
 ## Example walkthrough
 
@@ -65,7 +72,7 @@ curl -i -X POST http://localhost:8080/api/profiles \
   -d '{"organizationName":"River Cleanup Collective","email":"river-team@example.test","mission":"Organizes riverside cleanups","causes":["environment"]}'
 ```
 
-Use the returned profile ID as ownerId below (1 is an example for a fresh database):
+Use the returned profile ID as ownerId below (1 is an example for a fresh database).
 
 ```bash
 curl -i -X POST http://localhost:8080/api/listings \
@@ -80,20 +87,24 @@ curl -X PATCH http://localhost:8080/api/listings/1 \
 
 ## Verification
 
-Import `postman/Volunteer-Shift-Hub.postman_collection.json` into Postman. Run the collection sequentially against a fresh database; create requests store the returned IDs in collection variables.
-
-For automated checks, point the DB variables at a **fresh disposable PostgreSQL database** (the script inserts sample records and expects an empty database):
+Run the tests and build the executable JAR. The JUnit suite covers direct service validation, database conflict translation and an unexpected exception injected into the real controller with MockMvc. It checks both the safe 500 response and the logged cause.
 
 ```bash
-export DB_DDL_AUTO=update
-./mvnw -B -DskipTests package
+./mvnw -B verify
 python3 scripts/verify_api.py
 ```
 
-The script starts the built application on an available local port, runs the HTTP checks, restarts it against the same database, and verifies persisted records. It stops the application at completion.
+The Python suite requires Python 3 and the PostgreSQL server tools `initdb`, `pg_ctl` and `psql` on PATH. Run it as a regular user on Linux or macOS. It starts a password-protected temporary PostgreSQL cluster and the packaged application on loopback ports, runs the HTTP checks, restarts the application to verify persistence, then removes the cluster. It supplies its own database settings.
 
-Verified locally with Java 21 (target Java 17), Spring Boot 4.1.2 and PostgreSQL 19: build succeeded; **43 HTTP checks passed**, including all 13 routes, DTO-only response fields, PUT/PATCH semantics, exact mixed-case tag searches, empty results, invalid input, duplicate email, unknown record/owner, owner reassignment, and persistence across restart.
+To also exercise an in-place upgrade, build the repository’s final Lab 02 revision under `target/` and pass its JAR to the same verifier.
 
-## Scope
+```bash
+mkdir -p target/lab02-baseline
+git archive 7705f407a014b599f69b3e2ca6146de5ec311773 | tar -x -C target/lab02-baseline
+./mvnw -B -f target/lab02-baseline/pom.xml package
+python3 scripts/verify_api.py --lab02-jar target/lab02-baseline/target/volunteer-shift-hub-0.0.1-SNAPSHOT.jar
+```
 
-Lab 02 only. Event publishing, capacity enforcement, volunteer sign-ups, cancellations, authentication, pagination and a global error handler are intentionally deferred.
+For a manual walkthrough, import `postman/Volunteer-Shift-Hub.postman_collection.json` and run its requests in order against a fresh disposable application database. The collection records generated IDs for subsequent requests.
+
+Verified on Java 21, Spring Boot 4.1.2 and PostgreSQL 19. The Maven build passed all 5 JUnit tests. The Python suite passed 325 HTTP checks on Lab 03 and 10 additional HTTP checks across the Lab 02 upgrade. Direct SQL inserts also confirmed case-insensitive email uniqueness on both fresh and upgraded schemas.
